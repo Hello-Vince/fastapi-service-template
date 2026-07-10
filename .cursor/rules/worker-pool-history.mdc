@@ -1,0 +1,18 @@
+---
+description: Celery threads pool + _async_compat — why threads, how to write tasks
+globs:
+  - "workers/**/*.py"
+alwaysApply: false
+---
+
+# Worker Pool
+
+Worker uses `--pool=threads --concurrency=50` for I/O-bound tasks.
+
+All async work MUST go through `workers._async_compat.run_async(coro)`. Never call `asyncio.new_event_loop()` from a task body. No `nest_asyncio`.
+
+Queues: `default_queue`, `scheduler_queue`.
+
+`_async_compat.py` is excluded from mypy (`ignore_errors = true`).
+
+Three processes: API + worker + beat.

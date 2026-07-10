@@ -1,0 +1,17 @@
+---
+description: Local JWT auth + users module contract (register/login/me, AuthContext)
+globs:
+  - "shared/auth.py"
+  - "users/**/*.py"
+alwaysApply: false
+---
+
+# Auth (Local JWT)
+
+- `AuthContext`: `user_id`, `tenant_id`, `token`, optional `permission`
+- Single env `JWT_SECRET` (HS256); audience hardcoded as `"Api"`
+- Passwords: argon2 via `pwdlib` — never store plaintext
+- Endpoints: `POST /auth/register`, `POST /auth/login`, `GET /auth/me`
+- Claims: `sub` = user_id, `tenant_id`, `aud` = `"Api"`
+- Fail-fast at startup if `JWT_SECRET` empty (non-test envs)
+- Repositories scope by `tenant_id`

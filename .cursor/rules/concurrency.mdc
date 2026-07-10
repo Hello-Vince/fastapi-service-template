@@ -1,0 +1,63 @@
+---
+description: Concurrency & race-condition rules — CAS, version field, terminal states, re-read after I/O
+alwaysApply: true
+---
+
+# Concurrency & Race Condition Rules
+
+Any code that reads a document, performs async work, and then writes is vulnerable to TOCTOU races.
+
+## Rule 1: Never transition out of a terminal state
+
+```python
+# GOOD
+item = await repo.get_by_id(item_id, auth.tenant_id)
+if item.status.is_terminal:
+    logger.warning("skipped_terminal", item_id=item_id)
+    return
+```
+
+## Rule 2: Use CAS for status / version writes
+
+Pass `expected_version` (or `expected_status`) on mutating writes. Handle `None` return.
+
+```python
+result = await repo.update(
+    item_id, tenant_id, updates, expected_version=request.expected_version,
+)
+if result is None:
+    raise ConflictError("Item was modified by another request. Please reload and retry.")
+```
+
+## Rule 3: Re-read after external calls
+
+After any slow async I/O, re-read the document before further state changes.
+
+## Rule 4: Workers must validate status before acting
+
+Celery tasks can sit in a queue. Re-validate expected status at the start of every task.
+
+## Rule 5: Use correct previous_status
+
+Never hardcode `previous_status` — always read the actual current status.
+
+## Rule 6: Handle CAS conflicts by context
+
+| Context | On CAS conflict |
+|---|---|
+| API endpoint | Raise `ConflictError` (HTTP 409) |
+| Worker task | Log warning and return/skip |
+| Webhook handler | Log warning and skip |
+
+## Rule 7: Optimistic locking
+
+Every mutation `$inc: {version: 1}`. Every read returns `version`. Conditional writes filter on `expected_version`.
+
+## Summary checklist
+
+1. Check `is_terminal` — bail if terminal
+2. Validate the transition is allowed
+3. Pass `expected_version` / `expected_status`
+4. Handle `None` return (CAS conflict)
+5. Re-read after external API calls
+6. Accept and propagate `expected_version` on merchant-facing PATCH bodies

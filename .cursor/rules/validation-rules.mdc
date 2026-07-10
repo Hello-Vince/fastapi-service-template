@@ -1,0 +1,15 @@
+---
+description: Ingress validation patterns — address/phone/metadata helpers (extend as needed)
+globs:
+  - "shared/utils/**/*.py"
+  - "**/schemas.py"
+alwaysApply: false
+---
+
+# Validation Rules
+
+Validate at the schema layer (single source of truth). Prefer reusable helpers under `shared/utils/` over bare `Field(pattern=...)` or inline validators.
+
+When adding free-text fields, prefer explicit `Field(max_length=...)` caps.
+
+`UtcDatetime` is response-side only — request schemas accept whatever the client sends and normalize at the boundary.

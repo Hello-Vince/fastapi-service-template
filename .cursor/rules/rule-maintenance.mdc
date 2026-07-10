@@ -1,0 +1,36 @@
+---
+description: Keep .cursor/rules and AGENTS.md current in the same PR as code changes
+alwaysApply: true
+---
+
+# Rule Maintenance — Keep the Rules Living
+
+Treat rule files as first-class deliverables. Update them in the same PR as the code change.
+
+## When you MUST update a rule
+
+| Trigger | Action |
+|---|---|
+| Non-obvious gotcha discovered | Add a bullet to the relevant rule |
+| Reviewer uncovered a hidden constraint | Capture it referencing `PROJ-###` |
+| Bug reintroduced because prior fix wasn't documented | Add a do-NOT / always-do entry |
+| Pattern reused in 3+ places | Promote to a rule |
+| New system invariant, beat task, queue, env var, etc. | Document + register ticket |
+| New always-applied constraint | Add checklist line |
+| New `.cursor/rules/<topic>.mdc` | Register in AGENTS.md table |
+
+## When NOT to add
+
+- Purely cosmetic / organizational
+- Code makes the constraint obvious
+- One-off with no general lesson
+- Already covered elsewhere — link instead
+
+## Agent checklist before opening a PR
+
+1. Non-obvious gotcha? → Capture in a rule before committing.
+2. New reusable pattern? → Promote to a rule.
+3. New rule file? → Register in AGENTS.md.
+4. Touched a ruled code path? → Is the rule still accurate?
+
+If all four are "no", state that in the PR description.

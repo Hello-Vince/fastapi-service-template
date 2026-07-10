@@ -1,0 +1,165 @@
+# FastAPI Service Template – Local Development Stack
+#
+# All data stores run in Docker on this machine. There is no remote / Atlas /
+# staging DB dependency. Compose hardcodes service-name URLs for api/worker/
+# beat so a host `.env` cannot accidentally point containers at a network DB.
+#
+# Host ports are offset from common defaults so this stack can run alongside
+# another project (e.g. subscription-service-v2 on 27018/6380/8001):
+#   Mongo 27019 · Redis 6381 · RabbitMQ 5673/15673 · API 8002 · Flower 5556
+#
+# When you add a new field to Settings, append it to the x-app-environment
+# anchor in the same PR — see AGENTS.md → "Adding New Environment Variables".
+
+x-app-environment: &app_environment
+  ENVIRONMENT: ${ENVIRONMENT:-development}
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  BASE_URL: ${BASE_URL:-http://localhost:8002}
+
+  # Hardcoded to compose service names — do NOT interpolate ${MONGODB_URL} etc.
+  # from the host .env (that file is for `poe dev` on the host only).
+  MONGODB_URL: mongodb://root:rootpassword@mongodb:27017/fastapi_service_template?authSource=admin
+  MONGODB_DB_NAME: fastapi_service_template
+  REDIS_URL: redis://redis:6379/0
+  RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+
+  CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-["http://localhost:8002","http://localhost:5556"]}
+
+  JWT_SECRET: ${JWT_SECRET:-dev-secret-change-in-production-32b}
+  JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+  JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-1440}
+
+  SENTRY_DSN: ${SENTRY_DSN:-}
+
+  RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-false}
+  RATE_LIMIT_REDIS_URL: ${RATE_LIMIT_REDIS_URL:-}
+  RATE_LIMIT_AUTHENTICATED_READ_PER_MINUTE: ${RATE_LIMIT_AUTHENTICATED_READ_PER_MINUTE:-300}
+  RATE_LIMIT_AUTHENTICATED_WRITE_PER_MINUTE: ${RATE_LIMIT_AUTHENTICATED_WRITE_PER_MINUTE:-60}
+  RATE_LIMIT_PER_IP_PER_MINUTE: ${RATE_LIMIT_PER_IP_PER_MINUTE:-600}
+
+  BEAT_SAMPLE_INTERVAL_SECONDS: ${BEAT_SAMPLE_INTERVAL_SECONDS:-60}
+
+services:
+  # ─── Infrastructure (local Docker only) ───────────────────────────────────
+
+  mongodb:
+    image: mongo:7.0
+    container_name: tpl_mongodb
+    ports:
+      - "27019:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: root
+      MONGO_INITDB_ROOT_PASSWORD: rootpassword
+      MONGO_INITDB_DATABASE: fastapi_service_template
+    volumes:
+      - mongodb_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  redis:
+    image: redis:7-alpine
+    container_name: tpl_redis
+    ports:
+      - "6381:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: tpl_rabbitmq
+    ports:
+      - "5673:5672"
+      - "15673:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+      RABBITMQ_DEFAULT_VHOST: /
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  # ─── Application ──────────────────────────────────────────────────────────
+
+  api:
+    build: .
+    container_name: tpl_api
+    ports:
+      - "8002:8001"
+    environment:
+      <<: *app_environment
+      LOG_LEVEL: ${LOG_LEVEL:-DEBUG}
+    command: uvicorn main:app --host 0.0.0.0 --port 8001 --reload
+    volumes:
+      - .:/app
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  worker:
+    build: .
+    container_name: tpl_worker
+    environment:
+      <<: *app_environment
+    command: >
+      celery -A workers.celery_app worker
+      --pool=threads --concurrency=50 --loglevel=info
+      --queues=default_queue,scheduler_queue
+    volumes:
+      - .:/app
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  beat:
+    build: .
+    container_name: tpl_beat
+    environment:
+      <<: *app_environment
+    command: >
+      celery -A workers.celery_app beat
+      --scheduler celery.beat.PersistentScheduler
+      --loglevel=info
+    volumes:
+      - .:/app
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
+  flower:
+    build: .
+    container_name: tpl_flower
+    ports:
+      - "5556:5555"
+    environment:
+      <<: *app_environment
+    command: celery -A workers.celery_app flower --port=5555
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
+volumes:
+  mongodb_data:
+  redis_data:
+  rabbitmq_data:

@@ -1,0 +1,80 @@
+---
+description: Module layout, Depends, repos, Celery, mypy, testing — foundational coding patterns
+alwaysApply: true
+---
+
+# Coding Patterns
+
+## Module Layout (per domain)
+
+```
+<module>/
+├── __init__.py
+├── models.py       # Pydantic + MongoDB document models (extends DocumentModel)
+├── repository.py   # Async MongoDB CRUD; tenant-scoped + _unscoped variants
+├── service.py      # Business logic (or service/ sub-package for complex domains)
+├── routes.py       # FastAPI router with endpoints + request-body Depends
+└── schemas.py      # Request / response DTOs (kept separate from models.py)
+```
+
+When a service grows beyond ~500 lines, split it into a `service/` package and delete the flat `service.py`.
+
+## FastAPI Dependency Injection
+
+```python
+from fastapi import APIRouter, Depends
+from motor.motor_asyncio import AsyncIOMotorDatabase
+from shared.database import get_db
+from shared.auth import get_auth_context, AuthContext
+
+router = APIRouter()
+
+@router.get("/items/{id}")
+async def get_item(
+    id: str,
+    db: AsyncIOMotorDatabase = Depends(get_db),
+    auth: AuthContext = Depends(get_auth_context),
+):
+    ...
+```
+
+## Pydantic Models for MongoDB
+
+All document models extend `DocumentModel` from `shared/models.py`. IDs are UUID v4 strings stored as MongoDB `_id`.
+
+## Repository Pattern
+
+Repositories always scope queries by `tenant_id` (except `*_unscoped` variants used by workers when no auth context is available).
+
+## Celery Tasks
+
+All async work inside a task MUST go through `workers._async_compat.run_async(coro)`:
+
+```python
+@celery_app.task(  # type: ignore[untyped-decorator]  # mypy: celery_app.task is Any-typed
+    queue="default_queue", bind=True, max_retries=3,
+)
+def ping_item(self, item_id: str, tenant_id: str):
+    return _run_async(_async_impl(item_id, tenant_id))
+```
+
+## Structured Logging
+
+Use structlog. `logger.error()` only for true system failures.
+
+## Enums
+
+All enums must live in `shared/enums/`. Do NOT define enums inside service/model/route files.
+
+## Type Checking
+
+`poe typecheck` (= `mypy .`) is the single entry point. Config: `strict = true`, `plugins = ["pydantic.mypy"]`.
+
+Every `# type: ignore` must include the error code and a one-line reason.
+
+## Testing
+
+- Unit: `tests/unit/` — mongomock-motor
+- Integration: `tests/integration/` — testcontainers Mongo
+- Mark async tests with `@pytest.mark.asyncio`
+- Every test function and fixture must carry explicit type annotations

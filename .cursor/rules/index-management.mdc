@@ -1,0 +1,14 @@
+---
+description: Declarative MongoDB index management via INDEX_DEFINITIONS
+globs:
+  - "shared/database.py"
+alwaysApply: false
+---
+
+# MongoDB Index Management
+
+All indexes are defined in `shared/database.py::INDEX_DEFINITIONS` and applied on every startup via `ensure_indexes()`.
+
+Only indexes whose names start with `idx_` are managed. Edit `INDEX_DEFINITIONS` and deploy — no migration scripts.
+
+Collections: `users`, `items`. Document IDs are UUID v4 strings.

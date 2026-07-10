@@ -1,0 +1,1 @@
+"""Items example domain module."""

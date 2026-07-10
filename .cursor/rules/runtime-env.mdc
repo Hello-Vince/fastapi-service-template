@@ -1,0 +1,39 @@
+---
+description: Four-step env-var rule, ENVIRONMENT/LOG_LEVEL, beat cadences
+globs:
+  - "shared/config.py"
+  - ".env.example"
+  - "docker-compose.yml"
+alwaysApply: false
+---
+
+# Runtime Environment & Env Vars
+
+## Four-step rule
+
+When adding a `Settings` field, the same PR must update:
+
+1. `shared/config.py`
+2. `.env.example`
+3. `docker-compose.yml` `x-app-environment` anchor (`${VAR:-default}`)
+4. K8s Deployment (call out in PR)
+
+Secrets use `${VAR:-}` (empty default). Complex types (`list[str]`) need JSON-parseable defaults (`${VAR:-[]}`).
+
+## ENVIRONMENT
+
+`Literal["development", "staging", "sandbox", "production"]`. Use `settings.is_*` predicates.
+
+## LOG_LEVEL
+
+Wired via `configure_logging` from lifespan and celery_app import.
+
+## Local Docker data stores
+
+Mongo / Redis / RabbitMQ always run via this project's `docker compose` — never
+a remote Atlas or shared staging DB for local work.
+
+- `poe infra` starts just the data stores; `poe stack` starts the full stack.
+- Host `.env` uses `localhost:<published-port>` URLs (see `.env.example`).
+- Compose **hardcodes** service-name URLs for api/worker/beat so `${MONGODB_URL}`
+  from the host cannot leak a network DB into containers.

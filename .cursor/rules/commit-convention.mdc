@@ -1,0 +1,20 @@
+---
+description: Conventional commit message convention — type(scope), PROJ-### prefix
+globs:
+  - "**/*"
+alwaysApply: false
+---
+
+# Commit Convention
+
+```
+<type>(<scope>): PROJ-### <imperative summary, ≤72 chars>
+```
+
+Replace `PROJ` with your project key (e.g. `SUB`, `ENG`, `PLAT`).
+
+Allowed types: `feat` · `fix` · `refactor` · `perf` · `test` · `docs` · `chore` · `build` · `ci`.
+
+Allowed scopes: any module dir name (`shared`, `users`, `items`, `workers`) plus meta-scopes `ci` / `deps` / `tests` / `agents`.
+
+Body explains WHY (not WHAT). Enforced by `conventional-pre-commit` in the `commit-msg` stage.

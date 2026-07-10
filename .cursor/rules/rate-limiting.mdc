@@ -1,0 +1,19 @@
+---
+description: Rate limiting keyed by tenant_id — SlowAPI middleware + Depends tiers
+globs:
+  - "shared/rate_limit.py"
+  - "main.py"
+alwaysApply: false
+---
+
+# Rate Limiting
+
+Two tiers + master kill switch (`RATE_LIMIT_ENABLED`):
+
+1. Per-IP middleware floor (`RATE_LIMIT_PER_IP_PER_MINUTE`)
+2. Per-tenant Depends (`tenant:{tenant_id}:read|write`) after `get_auth_context`
+
+Health endpoints use `@limiter.exempt`. Setting a tier to `0` disables that tier alone.
+
+429 envelope: `{"error": "RATE_LIMIT_EXCEEDED", "message": "..."}` + `Retry-After` header.
+Use `logger.warning` (never `error`) for rate-limit events.
